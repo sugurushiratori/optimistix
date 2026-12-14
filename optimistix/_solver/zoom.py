@@ -938,19 +938,21 @@ class Zoom(AbstractSearch[Y, _FnInfo, _FnEvalInfo, ZoomState]):
         # and propose that instead so that we take one more step with it
         # which will be accepted by _safe_step
         # on the next iteration
+        # If no trial point satisfied the decrease condition, the safe stepsize is still
+        # its initial value 0 and the safe point is the anchor `init_point`.  Falling back
+        # to it means that the search stays where it is.  Previously the last proposal
+        # (possibly a point with a non-finite or larger loss) was accepted unchecked here.
         state = jax.lax.cond(
-            ~accept & state.failed & (state.safe_stepsize > 0.0),
+            ~accept & state.failed,
             Zoom._replace_step_with_safe,
             lambda state: state,
             state,
         )
         proposed_stepsize = jnp.where(
-            ~accept & state.failed & (state.safe_stepsize > 0.0),
+            ~accept & state.failed,
             state.stepsize,
             proposed_stepsize,
         )
-        # TODO what if we fail and the safe stepsize is not valid?
-        # Maybe don't return RESULTS.successful?
         if self.verbose:
             _cond_print(
                 ~accept & state.failed & (state.safe_stepsize <= 0.0),
